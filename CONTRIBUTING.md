@@ -10,6 +10,8 @@ Thanks for contributing to this skill.
 - Add realistic examples when changing behavior, templates, or prompt patterns.
 - Keep compatibility with ChatGPT, Codex, Claude, Claude Code, and similar agent workflows where possible.
 
+Check the Python helpers with `uvx --from ty==1.0.0 ty check` from the repository root.
+
 ## Pull requests
 
 1. Fork the repo and create a branch.
