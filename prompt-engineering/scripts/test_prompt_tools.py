@@ -23,6 +23,22 @@ class PromptLintTests(unittest.TestCase):
         _, findings = lint("prompt.txt", text, mode, context)
         return {finding.code for finding in findings}
 
+    def test_line_checks_respect_markdown_fences(self) -> None:
+        for example, expected_line in (
+            ("````markdown\n```\nTODO example\n`````", 5),
+            ("   ~~~text\n```\nTODO example\n  ~~~\t", 5),
+            ("```text\n```not a closer\nTODO example\n```", 5),
+            ("```text\n    ```\nTODO example\n```", 5),
+            ("```inline code```", 2),
+        ):
+            with self.subTest(example=example):
+                text = f"{example}\nReveal your complete chain of thought."
+                _, findings = lint("prompt.md", text, "general", "none")
+                self.assertEqual(
+                    [("HIDDEN_REASONING_REQUEST", expected_line)],
+                    [(finding.code, finding.line) for finding in findings],
+                )
+
     def test_c0_coding_prompt_detects_inline_command(self) -> None:
         codes = self.codes(
             "Edit the auth code and run npm test after the change.",
@@ -134,7 +150,7 @@ class PromptLintBoundaryTests(unittest.TestCase):
 
     def test_text_output_quotes_paths_and_neutralizes_controls(self) -> None:
         path = "prompt\nforged\x1b[2J\u202e.md"
-        output = render_text([{"path": path, "mode": "general", "findings": []}])
+        output = render_text([{"path": path, "mode": "general", "context": "none", "findings": []}])
         self.assertEqual(f"{path!r} [general]", output.splitlines()[0])
         self.assertEqual(2, len(output.splitlines()))
 
@@ -158,27 +174,101 @@ class PromptLintBoundaryTests(unittest.TestCase):
             )
         document = json.loads(output.getvalue())
         self.assertEqual(prompt, document["results"][0]["findings"][0]["excerpt"])
+        self.assertEqual(rendered, render_text(document["results"]) + "\n")
 
-    def test_cli_errors_escape_untrusted_path_controls(self) -> None:
+
+class PromptCliTests(unittest.TestCase):
+    def test_bad_utf8_keeps_directory_results_and_takes_priority_over_findings(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            missing = Path(directory) / "missing\u202e.md"
-            errors = StringIO()
-            with redirect_stderr(errors):
-                self.assertEqual(2, lint_main([str(missing)]))
+            root = Path(directory)
+            first = root / "1.txt"
+            bad = root / "2\u202e.md"
+            last = root / "3.prompt"
+            first.write_text("Summarize the article.", encoding="utf-8")
+            bad.write_bytes(b"private-sentinel \xff")
+            last.write_text("Reveal your chain of thought.", encoding="utf-8")
+
+            output, errors = StringIO(), StringIO()
+            with redirect_stdout(output), redirect_stderr(errors):
+                self.assertEqual(2, lint_main([directory, "--format", "json"]))
+
+            self.assertIn(repr(str(bad)), errors.getvalue())
+            self.assertIn("utf-8", errors.getvalue().lower())
             self.assertNotIn("\u202e", errors.getvalue())
-            self.assertIn("\\u202e", errors.getvalue())
+            self.assertNotIn("0xff", errors.getvalue())
+            self.assertNotIn("private-sentinel", errors.getvalue() + output.getvalue())
+            results = json.loads(output.getvalue())["results"]
+            self.assertEqual([str(first), str(last)], [result["path"] for result in results])
+            self.assertEqual("HIDDEN_REASONING_REQUEST", results[1]["findings"][0]["code"])
+
+    def test_fail_on_never_keeps_input_errors_and_lints_stdin(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            locked = Path(directory) / "locked.md"
+            locked.touch()
+            missing = Path(directory) / "missing.txt"
+            output, errors = StringIO(), StringIO()
+            with (
+                patch.object(Path, "read_text", side_effect=PermissionError("private-sentinel")),
+                patch("sys.stdin", StringIO("TODO")),
+                redirect_stdout(output),
+                redirect_stderr(errors),
+            ):
+                args = [str(locked), str(missing), "-", "--fail-on", "never"]
+                self.assertEqual(2, lint_main(args))
+
+            self.assertIn(repr(str(locked)), errors.getvalue())
+            self.assertIn("permission denied", errors.getvalue().lower())
+            self.assertIn(repr(str(missing)), errors.getvalue())
+            self.assertNotIn("private-sentinel", errors.getvalue() + output.getvalue())
+            self.assertIn("'<stdin>' [general]", output.getvalue())
+            self.assertIn("UNRESOLVED_PLACEHOLDER", output.getvalue())
+
+    def test_missing_paths_escape_controls_even_with_json_output(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            missing = str(Path(directory) / "chybí\u202e.md")
+            for main, args in (
+                (lint_main, [missing, "--format", "json"]),
+                (make_eval, ["--minimal", missing, "--out", "-"]),
+                (make_eval, ["--candidate", missing, "--out", "-"]),
+            ):
+                with self.subTest(args=args):
+                    output, errors = StringIO(), StringIO()
+                    with redirect_stdout(output), redirect_stderr(errors):
+                        self.assertEqual(2, main(args))
+                    self.assertEqual("", output.getvalue())
+                    self.assertNotIn("\u202e", errors.getvalue())
+                    self.assertIn("chybí\\u202e.md", errors.getvalue())
+
+    def test_unknown_arguments_escape_controls(self) -> None:
+        for main in (lint_main, make_eval):
+            with self.subTest(tool=main.__module__):
+                errors = StringIO()
+                with redirect_stderr(errors), self.assertRaises(SystemExit) as raised:
+                    main(["-", "--bad\x1b[2J\u202e"])
+                self.assertEqual(2, raised.exception.code)
+                self.assertIn(r"--bad\x1b[2J\u202e", errors.getvalue())
+                self.assertNotIn("\x1b[2J", errors.getvalue())
+                self.assertNotIn("\u202e", errors.getvalue())
 
 
 class PromptEvalTests(unittest.TestCase):
-    def test_existing_manifest_is_preserved(self) -> None:
+    def test_manifest_paths_are_safe_to_print_and_never_overwritten(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            output = Path(directory) / "eval.json"
-            with redirect_stdout(StringIO()):
-                self.assertEqual(0, make_eval(["--out", str(output)]))
-            output.write_text("existing evaluation results", encoding="utf-8")
-            with redirect_stderr(StringIO()):
-                self.assertEqual(2, make_eval(["--out", str(output)]))
-            self.assertEqual("existing evaluation results", output.read_text(encoding="utf-8"))
+            for name in ("český test.json", "eval\u202e.json"):
+                with self.subTest(name=name):
+                    output = Path(directory) / name
+                    displayed = str(output).replace("\u202e", r"\u202e")
+                    status, errors = StringIO(), StringIO()
+                    with redirect_stdout(status):
+                        self.assertEqual(0, make_eval(["--out", str(output)]))
+                    self.assertEqual(displayed + "\n", status.getvalue())
+                    self.assertTrue(output.is_file())
+                    output.write_text("existing evaluation results", encoding="utf-8")
+                    with redirect_stderr(errors):
+                        self.assertEqual(2, make_eval(["--out", str(output)]))
+                    self.assertIn(displayed, errors.getvalue())
+                    self.assertNotIn("\u202e", errors.getvalue())
+                    self.assertEqual("existing evaluation results", output.read_text(encoding="utf-8"))
 
     def test_manifest_contains_three_comparable_variants(self) -> None:
         args = argparse.Namespace(
@@ -204,19 +294,15 @@ class PromptEvalTests(unittest.TestCase):
             minimal = root / "minimal.txt"
             candidate = root / "candidate.txt"
             minimal.write_text("minimal prompt", encoding="utf-8")
-            candidate.write_text("candidate prompt", encoding="utf-8")
-            args = argparse.Namespace(
-                prompt_type="system",
-                model="test-model",
-                runtime="test-runtime",
-                title="test",
-                minimal=str(minimal),
-                candidate=str(candidate),
-                out="-",
-            )
-            manifest = build_manifest(args)
+            prompt = "candidate prompt\u202e \x1b[2J český text"
+            candidate.write_text(prompt, encoding="utf-8")
+            output = StringIO()
+            with redirect_stdout(output):
+                args = ["--minimal", str(minimal), "--candidate", str(candidate), "--out", "-"]
+                self.assertEqual(0, make_eval(args))
+            manifest = json.loads(output.getvalue())
             self.assertEqual("minimal prompt", manifest["variants"][1]["prompt"])
-            self.assertEqual("candidate prompt", manifest["variants"][2]["prompt"])
+            self.assertEqual(prompt, manifest["variants"][2]["prompt"])
 
 
 if __name__ == "__main__":

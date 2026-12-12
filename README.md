@@ -157,6 +157,8 @@ Return summary, files changed, verification run, blockers, and remaining risks.
 
 `prompt-engineering/scripts/prompt_lint.py` scans regular `.md`, `.txt`, and `.prompt` files inside a selected directory, skipping file symlinks and targets outside that directory. Explicit file arguments may follow symlinks. Directory scans assume a stable tree; they do not isolate reads from concurrent changes to a shared writable tree. Text diagnostics quote paths and excerpts and escape terminal controls; JSON preserves the source data.
 
+Line checks skip examples inside backtick and tilde fences. If a file is missing, unreadable, or invalid UTF-8, the linter still prints results for readable files. It reports input errors on stderr and exits with code 2, even with `--fail-on never`. With `--format json`, stdout stays empty if no file could be read.
+
 Generate a new JSON eval manifest without overwriting existing work:
 
 ```bash
@@ -179,6 +181,8 @@ python prompt-engineering/scripts/make_prompt_eval.py --type coding --out prompt
     │   └── openai.yaml
     ├── scripts/
     │   ├── make_prompt_eval.py
+    │   ├── prompt_cli.py
+    │   ├── prompt_lint.py
     │   └── test_prompt_tools.py
     └── references/
         ├── best-prompt-blueprint.md

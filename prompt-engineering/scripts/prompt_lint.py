@@ -13,9 +13,15 @@ import json
 import re
 import stat
 import sys
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import TYPE_CHECKING, TypedDict
+
+if TYPE_CHECKING or not __package__:
+    from prompt_cli import PromptArgumentParser
+else:
+    from .prompt_cli import PromptArgumentParser
 
 SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3}
 
@@ -30,8 +36,15 @@ class Finding:
     excerpt: str | None = None
 
 
+class LintResult(TypedDict):
+    path: str
+    mode: str
+    context: str
+    findings: list[dict[str, str | int | None]]
+
+
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
+    parser = PromptArgumentParser(
         description=(
             "Lint prompts for duplication, unresolved placeholders, hidden-reasoning "
             "requests, prompt bloat, and unsupported specificity."
@@ -62,38 +75,48 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         choices=("text", "json"),
         default="text",
         dest="output_format",
-        help="Output format.",
+        help="Format for readable prompts on stdout. Input errors go to stderr.",
     )
     parser.add_argument(
         "--fail-on",
         choices=("high", "medium", "never"),
         default="high",
-        help="Return exit code 1 when a finding at or above this severity exists.",
+        help=(
+            "Return 1 for findings at or above this severity. "
+            "Input errors return 2 even with 'never'."
+        ),
     )
     return parser.parse_args(argv)
 
 
-def iter_inputs(paths: Sequence[str]) -> Iterable[tuple[str, str]]:
+def iter_inputs(paths: Sequence[str]) -> Iterable[tuple[str, str | OSError | UnicodeError]]:
     for raw_path in paths:
-        if raw_path == "-":
-            yield "<stdin>", sys.stdin.read()
-            continue
-
         path = Path(raw_path)
-        if not path.exists():
-            raise FileNotFoundError(f"Path does not exist: {path}")
-        if path.is_file():
-            yield str(path), path.read_text(encoding="utf-8")
+        name = "<stdin>" if raw_path == "-" else str(path)
+        try:
+            if raw_path == "-":
+                yield name, sys.stdin.read()
+                continue
+            if stat.S_ISREG(path.stat().st_mode):
+                yield name, path.read_text(encoding="utf-8")
+                continue
+            root = path.resolve(strict=True)
+            children = sorted(path.rglob("*"))
+        except (OSError, UnicodeError) as exc:
+            yield name, exc
             continue
 
-        root = path.resolve(strict=True)
-        for child in sorted(path.rglob("*")):
+        for child in children:
             if child.suffix.lower() not in {".md", ".txt", ".prompt"}:
                 continue
-            metadata = child.lstat()
-            if not stat.S_ISREG(metadata.st_mode) or not child.resolve(strict=True).is_relative_to(root):
-                continue
-            yield str(child), child.read_text(encoding="utf-8")
+            try:
+                if not stat.S_ISREG(child.lstat().st_mode):
+                    continue
+                if not child.resolve(strict=True).is_relative_to(root):
+                    continue
+                yield str(child), child.read_text(encoding="utf-8")
+            except (OSError, UnicodeError) as exc:
+                yield str(child), exc
 
 
 def infer_mode(path: str, text: str) -> str:
@@ -142,12 +165,17 @@ def normalized_instruction(line: str) -> str:
 
 def visible_lines(text: str) -> list[tuple[int, str]]:
     result: list[tuple[int, str]] = []
-    in_fence = False
+    fence: str | None = None
     for number, line in enumerate(text.splitlines(), start=1):
-        if re.match(r"^\s*```", line):
-            in_fence = not in_fence
-            continue
-        if not in_fence:
+        if match := re.match(r" {0,3}(`{3,}|~{3,})(.*)", line):
+            marker, suffix = match.groups()
+            if fence is None:
+                if marker.startswith("~") or "`" not in suffix:
+                    fence = marker
+            elif marker.startswith(fence) and not suffix.strip(" \t"):
+                fence = None
+                continue
+        if fence is None:
             result.append((number, line))
     return result
 
@@ -595,19 +623,14 @@ def lint(path: str, text: str, mode: str, context: str) -> tuple[str, list[Findi
     return actual_mode, findings
 
 
-def render_text(results: Sequence[dict[str, object]]) -> str:
+def render_text(results: Sequence[LintResult]) -> str:
     chunks: list[str] = []
     for result in results:
-        path = str(result["path"])
-        mode = str(result["mode"])
-        findings = result["findings"]
-        assert isinstance(findings, list)
-        chunks.append(f"{path!r} [{mode}]")
-        if not findings:
+        chunks.append(f"{result['path']!r} [{result['mode']}]")
+        if not result["findings"]:
             chunks.append("  OK: no heuristic findings")
             continue
-        for raw_finding in findings:
-            assert isinstance(raw_finding, dict)
+        for raw_finding in result["findings"]:
             line = raw_finding.get("line")
             location = f":{line}" if line is not None else ""
             chunks.append(
@@ -627,22 +650,28 @@ def should_fail(findings: Sequence[Finding], threshold: str) -> bool:
     return any(SEVERITY_RANK[finding.severity] >= minimum for finding in findings)
 
 
+def input_error_message(error: OSError | UnicodeError) -> str:
+    if isinstance(error, UnicodeDecodeError):
+        return f"invalid {error.encoding.upper()}"
+    if isinstance(error, FileNotFoundError):
+        return "path does not exist"
+    if isinstance(error, PermissionError):
+        return "permission denied"
+    return "could not read input"
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
-    results: list[dict[str, object]] = []
+    results: list[LintResult] = []
     all_findings: list[Finding] = []
+    had_input_errors = False
 
-    try:
-        inputs = list(iter_inputs(args.paths))
-    except (OSError, UnicodeError) as exc:
-        print(f"prompt_lint: {str(exc)!r}", file=sys.stderr)
-        return 2
+    for path, text in iter_inputs(args.paths):
+        if not isinstance(text, str):
+            print(f"prompt_lint: {path!r}: {input_error_message(text)}", file=sys.stderr)
+            had_input_errors = True
+            continue
 
-    if not inputs:
-        print("prompt_lint: no supported prompt files found", file=sys.stderr)
-        return 2
-
-    for path, text in inputs:
         actual_mode, findings = lint(path, text, args.mode, args.context)
         all_findings.extend(findings)
         results.append(
@@ -654,11 +683,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             }
         )
 
+    if not results:
+        if not had_input_errors:
+            print("prompt_lint: no supported prompt files found", file=sys.stderr)
+        return 2
+
     if args.output_format == "json":
         print(json.dumps({"results": results}, ensure_ascii=False, indent=2))
     else:
         print(render_text(results))
 
+    if had_input_errors:
+        return 2
     return 1 if should_fail(all_findings, args.fail_on) else 0
 
 

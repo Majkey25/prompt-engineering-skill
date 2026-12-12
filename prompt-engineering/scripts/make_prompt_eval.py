@@ -6,9 +6,14 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import TYPE_CHECKING, Any
 
+if TYPE_CHECKING or not __package__:
+    from prompt_cli import PromptArgumentParser, escape_controls
+else:
+    from .prompt_cli import PromptArgumentParser, escape_controls
 
 CASE_SETS: dict[str, list[tuple[str, str]]] = {
     "system": [
@@ -89,7 +94,7 @@ EXTRA_METRICS: dict[str, list[str]] = {
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
+    parser = PromptArgumentParser(
         description="Generate a baseline/minimal/candidate prompt-eval manifest."
     )
     parser.add_argument(
@@ -191,7 +196,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         manifest = build_manifest(args)
     except (OSError, UnicodeError) as exc:
-        print(f"make_prompt_eval: {exc}", file=sys.stderr)
+        print(escape_controls(f"make_prompt_eval: {exc}"), file=sys.stderr)
         return 2
 
     rendered = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
@@ -205,10 +210,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         with output.open("x", encoding="utf-8") as destination:
             destination.write(rendered)
     except OSError as exc:
-        print(f"make_prompt_eval: could not write {output}: {exc}", file=sys.stderr)
+        print(escape_controls(f"make_prompt_eval: could not write {output}: {exc}"), file=sys.stderr)
         return 2
 
-    print(output)
+    print(escape_controls(str(output)))
     return 0
 
 
