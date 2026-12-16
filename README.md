@@ -132,6 +132,22 @@ Run the app or relevant command, test the changed path, test one nearby old path
 Return summary, files changed, verification run, blockers, and remaining risks.
 ```
 
+## How to test a prompt revision
+
+Take a request such as “fix the failing test.” Add one case where the implementation is wrong and another where the assertion is stale. Decide what evidence should distinguish them before comparing revisions.
+
+```mermaid
+flowchart TD
+    Draft["Draft prompt"] --> Lint["Lint the prompt file"]
+    Lint --> Edit["Review wording and constraints"]
+    Edit --> Cases["Run the same cases with both versions"]
+    Cases --> Pass{"Did the response use the right evidence?"}
+    Pass -->|No| Edit
+    Pass -->|Yes| Keep["Keep the revision and regression cases"]
+```
+
+[The linter](prompt-engineering/scripts/prompt_lint.py) checks the text. [The eval generator](prompt-engineering/scripts/make_prompt_eval.py) creates a starting manifest. Fill in the cases and inspect the outputs yourself. A clean lint result cannot tell you whether the model diagnosed the right fault.
+
 ## Reference map
 
 | Need | Reference |
