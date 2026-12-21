@@ -19,6 +19,7 @@ It turns vague requests into clear prompt contracts: objective, context, task, c
 - Creates strong prompts from rough ideas
 - Rewrites weak prompts into clear task briefs
 - Audits prompts for ambiguity, missing context, hidden assumptions, and weak success criteria
+- Distinguishes a review, a rewrite in chat, a file edit and publication. See the [scope regression cases](./prompt-engineering/references/task-contract-examples.md#action-boundaries).
 - Creates prompts for coding agents, research agents, RAG systems, extraction/classification, writing, and workflows
 - Routes coding prompts by available evidence instead of inventing repository details
 - Covers system/developer prompts, general tasks, and image/video generation
