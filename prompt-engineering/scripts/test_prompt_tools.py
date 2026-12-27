@@ -54,6 +54,7 @@ class PromptLintTests(unittest.TestCase):
             "Do not run any tests.", "Never execute tests.", "Don't run tests.",
             "Run without tests.", "Run the app and inspect tests.", "Run no tests.",
             "Do not run npm test.", "Do not run the test suite.", "Inspect the test files.",
+            "Inspect `src/auth.test.ts`.", "Inspect test.py.", "Inspect src/test/test.py.",
             "Never run or execute tests.", "Don't actually run tests.",
         ):
             with self.subTest(text=text):
@@ -63,6 +64,11 @@ class PromptLintTests(unittest.TestCase):
             "Run all the existing unit tests.", "Test the change.", "Run npm test.",
             "Do not run tests, but verify the output manually.",
             "Do not run npm test, but test the fix manually.",
+            "Do not run the full suite - run the affected tests.",
+            "Do not run the app (verify by reading the code).",
+            "Do not run tests until you verify the build.", "Add a regression test.",
+            "You must test the change.", "Implement it, test it, and commit.",
+            "Run bun test.", "Run dotnet test.", "Run make test.", "Run ./gradlew test.",
             "- Test the change.", "1. Test the change.", "Instead test the output.",
         ):
             with self.subTest(text=text):
