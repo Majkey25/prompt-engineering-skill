@@ -294,7 +294,7 @@ def lint_common(path: str, text: str, lines: Sequence[tuple[int, str]]) -> list[
 
     emphasis_terms = re.findall(
         r"\b(?:MUST|NEVER|ALWAYS|CRITICAL|MANDATORY|ABSOLUTELY|NON[- ]NEGOTIABLE)\b",
-        text,
+        "\n".join(line for _, line in lines),
     )
     if len(emphasis_terms) >= 24:
         findings.append(
@@ -435,10 +435,18 @@ def lint_coding(
 
     verification_terms = re.compile(
         r"\b(?:verify|verification|test|check|reproduce|acceptance criteria|done definition|"
-        r"evidence|(?:run|execute)(?:\s+[\w-]+){0,3}\s+tests)\b",
+        r"evidence|(?:run|execute)(?: (?:the|all|any|existing|relevant|affected|full|"
+        r"unit|integration|regression|automated|targeted|smoke|end-to-end)){0,3} tests)\b",
         re.IGNORECASE,
     )
-    if not verification_terms.search(text):
+    # Ignore common negative imperatives without discarding a later positive step.
+    actions = re.sub(
+        r"\b(?:not|never|don['’]t) (?:run|execute|verify|test|check|reproduce)\b",
+        "",
+        " ".join(text.split()),
+        flags=re.IGNORECASE,
+    )
+    if not verification_terms.search(actions):
         findings.append(
             Finding(
                 path=path,

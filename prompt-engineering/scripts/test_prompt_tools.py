@@ -49,6 +49,21 @@ class PromptLintTests(unittest.TestCase):
         codes = self.codes("Inspect the repository and run the existing tests.", mode="coding")
         self.assertNotIn("MISSING_VERIFICATION", codes)
 
+    def test_negative_or_unrelated_actions_do_not_count_as_verification(self) -> None:
+        for text in ("Do not run any tests.", "Never execute tests.", "Don't run tests.",
+                     "Run without tests.", "Run the app and inspect tests.", "Run no tests."):
+            with self.subTest(text=text):
+                self.assertIn("MISSING_VERIFICATION", self.codes(text, mode="coding"))
+        text = "Don't run all tests. Execute the unit tests."
+        self.assertNotIn("MISSING_VERIFICATION", self.codes(text, mode="coding"))
+
+    def test_fenced_emphasis_only_affects_prompt_length(self) -> None:
+        sample = "MUST " * 1601
+        codes = self.codes("Summarize this.\n~~~\n" + sample + "\n~~~", mode="general")
+        self.assertIn("PROMPT_BLOAT", codes)
+        self.assertNotIn("AGGRESSIVE_EMPHASIS", codes)
+        self.assertIn("AGGRESSIVE_EMPHASIS", self.codes("MUST " * 24, mode="general"))
+
     def test_examples_cannot_select_coding_mode(self) -> None:
         text = "Summarize this:\n~~~\nInspect the repository.\n~~~"
         mode, _ = lint("prompt.md", text, "auto", "none")

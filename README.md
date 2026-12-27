@@ -173,7 +173,7 @@ flowchart TD
 
 `prompt-engineering/scripts/prompt_lint.py` scans regular `.md`, `.txt`, and `.prompt` files inside a selected directory, skipping file symlinks and targets outside that directory. Explicit file arguments may follow symlinks. Directory scans assume a stable tree; they do not isolate reads from concurrent changes to a shared writable tree. Text diagnostics quote paths and excerpts and escape terminal controls; JSON preserves the source data.
 
-Automatic mode selection and instruction checks skip examples inside backtick and tilde fences. Put the actual instructions outside the fence. A quoted example that says “inspect the repository” cannot satisfy the discovery check. Fenced text still counts toward the total word count.
+Automatic mode selection and instruction checks skip examples inside top-level backtick and tilde fences. Put the actual instructions outside the fence. A fenced example that says “inspect the repository” cannot satisfy the discovery check. Fenced text still counts toward the total word count.
 
 If a file is missing, unreadable, or invalid UTF-8, the linter still prints results for readable files. It reports input errors on stderr and exits with code 2, even with `--fail-on never`. With `--format json`, stdout stays empty if no file could be read.
 
