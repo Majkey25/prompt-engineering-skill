@@ -62,6 +62,8 @@ class PromptLintTests(unittest.TestCase):
             "Don't run all tests. Execute the unit tests.",
             "Run all the existing unit tests.", "Test the change.", "Run npm test.",
             "Do not run tests, but verify the output manually.",
+            "Do not run npm test, but test the fix manually.",
+            "- Test the change.", "1. Test the change.", "Instead test the output.",
         ):
             with self.subTest(text=text):
                 self.assertNotIn("MISSING_VERIFICATION", self.codes(text, mode="coding"))

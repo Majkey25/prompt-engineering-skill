@@ -443,8 +443,7 @@ def lint_coding(
     )
     verification = re.compile(
         r"\b(?:verify|verification|check|reproduce|acceptance criteria|done definition|evidence)\b"
-        r"|(?:^|[.!?;:]|\b(?:and|then|please)\b)\s*test\b"
-        r"|\b(?:npm|pnpm|yarn|cargo|go)\s+test\b"
+        r"|\btest\b(?!\s+(?:files?|cases?|suites?|coverage|logs?|results?)\b)"
         r"|\b(?:run|execute)(?:\s+(?:the|all|any|existing|relevant|affected|full|unit|"
         r"integration|regression|automated|targeted|smoke|end-to-end))*\s+tests?\b",
         re.IGNORECASE | re.MULTILINE,
