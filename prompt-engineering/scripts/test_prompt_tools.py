@@ -62,6 +62,8 @@ class PromptLintTests(unittest.TestCase):
             "Do not build, run, or test the project.", "Do not run, execute, or test anything.",
             "Do not add a regression test.", "Do not modify the test suite.",
             "Do not write a test.", "Fix the failing test.", "Inspect the test/ directory.",
+            "Do not smoke-test the change.", "Read my-test-data.json.",
+            "Do not run, test, or deploy.", "Do not re-test it.",
             "Never run or execute tests.", "Don't actually run tests.",
         ):
             with self.subTest(text=text):
@@ -83,7 +85,8 @@ class PromptLintTests(unittest.TestCase):
             "**Do not run the full suite.** Run the affected tests.",
             "(Do not run the app.) Verify the output manually.",
             '"Do not run the app." Verify the output manually.',
-            "Find the test command and run it.", "Run node --test.",
+            "Find the test command and run it.",
+            "Re-test the change.", "Smoke-test it.", "Run node --test.",
             "You must test the change.", "Implement it, test it, and commit.",
             "Run bun test.", "Run dotnet test.", "Run make test.", "Run ./gradlew test.",
             "- Test the change.", "1. Test the change.", "Instead test the output.",

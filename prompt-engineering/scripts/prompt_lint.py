@@ -438,7 +438,7 @@ def lint_coding(
         r"\b(?:not|never|cannot|(?:ca|do)n['’]t)\s+"
         r"(?:(?:(?!only\b)\w+ly|ever)\s+)?"
         r"(?:(?:\w+,\s+)*\w+,?\s+(?:or|and)\s+)?"
-        r"(?:run|execute|verify|test|check|reproduce|add|write|edit|modify|change|touch)\b"
+        r"(?:run|execute|verify|(?:smoke-|re-)?test|check|reproduce|add|write|edit|modify|change|touch|deploy)\b"
         r"[^\n]*?(?=[!?,;:\n]|\.(?![\w./\\])|"
         r"\((?:(?:only|just)\s+)?(?:run|execute|verify|check|test|reproduce)\b|"
         r"\s[-–—]\s|\b(?:but|instead|then|until)\b|$)",
@@ -457,10 +457,10 @@ def lint_coding(
     )
     verification = re.compile(
         r"\b(?:verify|verification|check|reproduce|acceptance criteria|done definition|evidence)\b"
-        r"|(?<![./\\])\btest\b(?![./\\]\w|\s+(?:files?|directory|folder)\b)"
+        r"|(?<![./\\-])(?:\b(?:smoke-|re-)?test|--test)\b(?![./\\-]\w|\s+(?:files?|directory|folder)\b)"
         r"|\b(?:run|execute)(?:\s+(?:the|all|any|existing|relevant|affected|full|unit|"
         r"integration|regression|automated|targeted|smoke|end-to-end))*\s+tests?\b",
-        re.IGNORECASE | re.MULTILINE,
+        re.IGNORECASE,
     )
     if not verification.search(actions):
         findings.append(
