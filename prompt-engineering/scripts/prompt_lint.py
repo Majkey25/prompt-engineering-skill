@@ -438,7 +438,7 @@ def lint_coding(
     actions = re.sub(
         r"\b(?:not|never|cannot|(?:ca|do)n['’]t)\s+"
         r"(?:(?:(?!only\b)\w+ly|ever)\s+)?"
-        rf"(?:(?:{verb},\s+)*{verb},?\s+(?:or|and)\s+)?"
+        rf"(?:(?:\w+,\s+)*\w+,?\s+or\s+|(?:{verb},\s+)*{verb},?\s+and\s+)?"
         rf"{verb}\b"
         r"[^\n]*?(?=[!?,;:\n]|\.(?![\w./\\])|"
         r"\((?:(?:only|just)\s+)?(?:run|execute|verify|check|test|reproduce)\b|"

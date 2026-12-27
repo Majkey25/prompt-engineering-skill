@@ -64,6 +64,8 @@ class PromptLintTests(unittest.TestCase):
             "Do not write a test.", "Fix the failing test.", "Inspect the test/ directory.",
             "Do not smoke-test the change.", "Read my-test-data.json.",
             "Do not run, test, or deploy.", "Do not re-test it.",
+            "Do not install or run tests.", "Do not commit, push, or run tests.",
+            "Do not refactor or test the code.",
             "Never run or execute tests.", "Don't actually run tests.",
         ):
             with self.subTest(text=text):
