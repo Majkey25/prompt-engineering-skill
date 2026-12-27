@@ -437,14 +437,23 @@ def lint_coding(
     actions = re.sub(
         r"\b(?:not|never|cannot|(?:ca|do)n['’]t)\s+"
         r"(?:(?:\w+ly|ever|\w+\s+(?:or|and))\s+)?(?:run|execute|verify|test|check|reproduce)\b"
-        r"[^.!?,;:\n(]*?(?=[.!?,;:\n(]|\s[-–—]\s|\b(?:but|instead|then|until)\b|$)",
+        r"[^\n]*?(?=[!?,;:\n]|\.(?:\s|$)|\((?:verify|check|test|reproduce)\b|"
+        r"\s[-–—]\s|\b(?:but|instead|then|until)\b|$)",
         " ",
         text,
         flags=re.IGNORECASE,
     )
+    # Reading an existing test is discovery, even when its filename contains "test".
+    actions = re.sub(
+        r"\b(?:inspect|read|locate|find|review)\s+(?:the\s+)?"
+        r"(?:(?:existing|failing|current|relevant|related|broken)\s+)?test\b",
+        " ",
+        actions,
+        flags=re.IGNORECASE,
+    )
     verification = re.compile(
         r"\b(?:verify|verification|check|reproduce|acceptance criteria|done definition|evidence)\b"
-        r"|(?<![./\\])\btest\b(?![./\\]\w|\s+files?\b)"
+        r"|(?<![./\\-])\btest\b(?![./\\-]\w|\s+files?\b)"
         r"|\b(?:run|execute)(?:\s+(?:the|all|any|existing|relevant|affected|full|unit|"
         r"integration|regression|automated|targeted|smoke|end-to-end))*\s+tests?\b",
         re.IGNORECASE | re.MULTILINE,

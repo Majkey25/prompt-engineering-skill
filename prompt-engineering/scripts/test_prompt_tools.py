@@ -57,6 +57,8 @@ class PromptLintTests(unittest.TestCase):
             "Inspect `src/auth.test.ts`.", "Inspect test.py.", "Inspect src/test/test.py.",
             "Do not edit or run tests.", "Do not modify or run existing tests.",
             "You cannot run tests.", "You can't run the tests.",
+            "Do not run ./gradlew test.", "Do not run tests (npm test).",
+            "Inspect the failing test.", "Inspect the test suite.", "Inspect test-data.json.",
             "Never run or execute tests.", "Don't actually run tests.",
         ):
             with self.subTest(text=text):
