@@ -433,20 +433,23 @@ def lint_coding(
             )
         )
 
-    verification_terms = re.compile(
-        r"\b(?:verify|verification|test|check|reproduce|acceptance criteria|done definition|"
-        r"evidence|(?:run|execute)(?: (?:the|all|any|existing|relevant|affected|full|"
-        r"unit|integration|regression|automated|targeted|smoke|end-to-end)){0,3} tests)\b",
-        re.IGNORECASE,
-    )
-    # Ignore common negative imperatives without discarding a later positive step.
+    # Keep later instructions, even on the same line as a prohibition.
     actions = re.sub(
-        r"\b(?:not|never|don['’]t) (?:run|execute|verify|test|check|reproduce)\b",
-        "",
-        " ".join(text.split()),
+        r"\b(?:not|never|don['’]t)\s+(?:(?:actually|ever|automatically|directly)\s+)?(?:run|execute|verify|test|check|reproduce)\b"
+        r"[^.!?,;:\n]*?(?=[.!?,;:\n]|\b(?:but|instead|then)\b|$)",
+        " ",
+        text,
         flags=re.IGNORECASE,
     )
-    if not verification_terms.search(actions):
+    verification = re.compile(
+        r"\b(?:verify|verification|check|reproduce|acceptance criteria|done definition|evidence)\b"
+        r"|(?:^|[.!?;:]|\b(?:and|then|please)\b)\s*test\b"
+        r"|\b(?:npm|pnpm|yarn|cargo|go)\s+test\b"
+        r"|\b(?:run|execute)(?:\s+(?:the|all|any|existing|relevant|affected|full|unit|"
+        r"integration|regression|automated|targeted|smoke|end-to-end))*\s+tests?\b",
+        re.IGNORECASE | re.MULTILINE,
+    )
+    if not verification.search(actions):
         findings.append(
             Finding(
                 path=path,
