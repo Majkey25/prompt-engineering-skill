@@ -39,6 +39,82 @@ class PromptLintTests(unittest.TestCase):
                     [(finding.code, finding.line) for finding in findings],
                 )
 
+    def test_examples_cannot_satisfy_discovery_or_verification(self) -> None:
+        text = "Fix the regression.\n```text\nInspect the repository and verify the result.\n```"
+        codes = self.codes(text, mode="coding")
+        self.assertIn("MISSING_DISCOVERY_GATE", codes)
+        self.assertIn("MISSING_VERIFICATION", codes)
+
+    def test_running_tests_counts_as_verification(self) -> None:
+        codes = self.codes("Inspect the repository and run the existing tests.", mode="coding")
+        self.assertNotIn("MISSING_VERIFICATION", codes)
+
+    def test_negative_or_unrelated_actions_do_not_count_as_verification(self) -> None:
+        for text in (
+            "Do not run any tests.", "Never execute tests.", "Don't run tests.",
+            "Run without tests.", "Run the app and inspect tests.", "Run no tests.",
+            "Do not run npm test.", "Do not run the test suite.", "Inspect the test files.",
+            "Inspect `src/auth.test.ts`.", "Inspect test.py.", "Inspect src/test/test.py.",
+            "Do not edit or run tests.", "Do not modify or run existing tests.",
+            "You cannot run tests.", "You can't run the tests.",
+            "Do not run ./gradlew test.", "Do not run tests (npm test).",
+            "Inspect the failing test.", "Inspect the test suite.", "Inspect test-data.json.",
+            "Do not build, run, or test the project.", "Do not run, execute, or test anything.",
+            "Do not add a regression test.", "Do not modify the test suite.",
+            "Do not write a test.", "Fix the failing test.", "Inspect the test/ directory.",
+            "Do not smoke-test the change.", "Read my-test-data.json.",
+            "Do not run, test, or deploy.", "Do not re-test it.",
+            "Do not install or run tests.", "Do not commit, push, or run tests.",
+            "Do not refactor or test the code.",
+            "Never run or execute tests.", "Don't actually run tests.",
+        ):
+            with self.subTest(text=text):
+                self.assertIn("MISSING_VERIFICATION", self.codes(text, mode="coding"))
+        for text in (
+            "Don't run all tests. Execute the unit tests.",
+            "Run all the existing unit tests.", "Test the change.", "Run npm test.",
+            "Do not run tests, but verify the output manually.",
+            "Do not run npm test, but test the fix manually.",
+            "Do not run the full suite - run the affected tests.",
+            "Do not run the app (verify by reading the code).",
+            "Do not run tests until you verify the build.", "Add a regression test.",
+            "Run your test suite.", "Run the project's test suite.",
+            "Make sure the test suite passes.", "Add a regression test case.",
+            "Do not run the full suite (run the unit tests instead).",
+            "Do not run the full suite (execute the affected tests only).",
+            "Smoke-test the change.", "Do not only check the happy path.",
+            "**Do not run the app.** Verify the output manually.",
+            "**Do not run the full suite.** Run the affected tests.",
+            "(Do not run the app.) Verify the output manually.",
+            '"Do not run the app." Verify the output manually.',
+            "Find the test command and run it.",
+            "Re-test the change.", "Smoke-test it.", "Run node --test.",
+            "If you are not sure, stop and verify.",
+            "Do not modify the public API and run the existing tests.",
+            "Do not edit anything before you reproduce the bug.",
+            "You must test the change.", "Implement it, test it, and commit.",
+            "Run bun test.", "Run dotnet test.", "Run make test.", "Run ./gradlew test.",
+            "- Test the change.", "1. Test the change.", "Instead test the output.",
+        ):
+            with self.subTest(text=text):
+                self.assertNotIn("MISSING_VERIFICATION", self.codes(text, mode="coding"))
+
+    def test_fenced_emphasis_only_affects_prompt_length(self) -> None:
+        sample = "MUST " * 1601
+        codes = self.codes("Summarize this.\n~~~\n" + sample + "\n~~~", mode="general")
+        self.assertIn("PROMPT_BLOAT", codes)
+        self.assertNotIn("AGGRESSIVE_EMPHASIS", codes)
+        self.assertIn("AGGRESSIVE_EMPHASIS", self.codes("MUST " * 24, mode="general"))
+
+    def test_examples_cannot_select_coding_mode(self) -> None:
+        text = "Summarize this:\n~~~\nInspect the repository.\n~~~"
+        mode, _ = lint("prompt.md", text, "auto", "none")
+        self.assertEqual("general", mode)
+
+    def test_inspecting_tests_is_not_running_them(self) -> None:
+        codes = self.codes("Inspect the existing tests.", mode="coding")
+        self.assertIn("MISSING_VERIFICATION", codes)
+
     def test_c0_coding_prompt_detects_inline_command(self) -> None:
         codes = self.codes(
             "Edit the auth code and run npm test after the change.",

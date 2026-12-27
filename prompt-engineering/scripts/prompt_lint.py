@@ -294,7 +294,7 @@ def lint_common(path: str, text: str, lines: Sequence[tuple[int, str]]) -> list[
 
     emphasis_terms = re.findall(
         r"\b(?:MUST|NEVER|ALWAYS|CRITICAL|MANDATORY|ABSOLUTELY|NON[- ]NEGOTIABLE)\b",
-        text,
+        "\n".join(line for _, line in lines),
     )
     if len(emphasis_terms) >= 24:
         findings.append(
@@ -433,11 +433,38 @@ def lint_coding(
             )
         )
 
-    verification_terms = re.compile(
-        r"\b(?:verify|verification|test|check|reproduce|acceptance criteria|done definition|evidence)\b",
+    # Keep later instructions, even on the same line as a prohibition.
+    verb = r"(?:run|execute|verify|(?:smoke-|re-)?test|check|reproduce|build|deploy|add|write|edit|modify|change|touch)"
+    actions = re.sub(
+        r"\b(?:not|never|cannot|(?:ca|do)n['’]t)\s+"
+        r"(?:(?:(?!only\b)\w+ly|ever)\s+)?"
+        rf"(?:(?:\w+,\s+)*\w+,?\s+or\s+|(?:{verb},\s+)*{verb},?\s+and\s+)?"
+        rf"{verb}\b"
+        r"[^\n]*?(?=[!?,;:\n]|\.(?![\w./\\])|"
+        r"\((?:(?:only|just)\s+)?(?:run|execute|verify|check|test|reproduce)\b|"
+        r"\s[-–—]\s|\b(?:but|instead|then|until|before|unless|when)\b|"
+        r"\band\s+(?:run|execute|verify|check|test|reproduce)\b|$)",
+        " ",
+        text,
+        flags=re.IGNORECASE,
+    )
+    # Reading an existing test is discovery, even when its filename contains "test".
+    actions = re.sub(
+        r"\b(?:inspect|read|locate|find|review|fix)\s+(?:the\s+)?"
+        r"(?:(?:existing|failing|current|relevant|related|broken)\s+)?test\b"
+        r"(?![^.!?\n]*\b(?:run|execute)\s+(?:it|them)\b)",
+        " ",
+        actions,
+        flags=re.IGNORECASE,
+    )
+    verification = re.compile(
+        r"\b(?:verify|verification|check|reproduce|acceptance criteria|done definition|evidence)\b"
+        r"|(?<![./\\-])(?:\b(?:smoke-|re-)?test|--test)\b(?![./\\-]\w|\s+(?:files?|directory|folder)\b)"
+        r"|\b(?:run|execute)(?:\s+(?:the|all|any|existing|relevant|affected|full|unit|"
+        r"integration|regression|automated|targeted|smoke|end-to-end))*\s+tests?\b",
         re.IGNORECASE,
     )
-    if not verification_terms.search(text):
+    if not verification.search(actions):
         findings.append(
             Finding(
                 path=path,
@@ -600,18 +627,19 @@ def lint_general(path: str, text: str, lines: Sequence[tuple[int, str]]) -> list
 
 
 def lint(path: str, text: str, mode: str, context: str) -> tuple[str, list[Finding]]:
-    actual_mode = infer_mode(path, text) if mode == "auto" else mode
     lines = visible_lines(text)
+    instructions = "\n".join(line for _, line in lines)
+    actual_mode = infer_mode(path, instructions) if mode == "auto" else mode
     findings = lint_common(path, text, lines)
 
     if actual_mode == "coding":
-        findings.extend(lint_coding(path, text, lines, context))
+        findings.extend(lint_coding(path, instructions, lines, context))
     elif actual_mode == "system":
-        findings.extend(lint_system(path, text, lines))
+        findings.extend(lint_system(path, instructions, lines))
     elif actual_mode == "image":
-        findings.extend(lint_image(path, text, lines))
+        findings.extend(lint_image(path, instructions, lines))
     else:
-        findings.extend(lint_general(path, text, lines))
+        findings.extend(lint_general(path, instructions, lines))
 
     findings.sort(
         key=lambda item: (
