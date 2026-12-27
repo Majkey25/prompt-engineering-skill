@@ -434,7 +434,8 @@ def lint_coding(
         )
 
     verification_terms = re.compile(
-        r"\b(?:verify|verification|test|check|reproduce|acceptance criteria|done definition|evidence)\b",
+        r"\b(?:verify|verification|test|check|reproduce|acceptance criteria|done definition|"
+        r"evidence|(?:run|execute)(?:\s+[\w-]+){0,3}\s+tests)\b",
         re.IGNORECASE,
     )
     if not verification_terms.search(text):
@@ -600,18 +601,19 @@ def lint_general(path: str, text: str, lines: Sequence[tuple[int, str]]) -> list
 
 
 def lint(path: str, text: str, mode: str, context: str) -> tuple[str, list[Finding]]:
-    actual_mode = infer_mode(path, text) if mode == "auto" else mode
     lines = visible_lines(text)
+    instructions = "\n".join(line for _, line in lines)
+    actual_mode = infer_mode(path, instructions) if mode == "auto" else mode
     findings = lint_common(path, text, lines)
 
     if actual_mode == "coding":
-        findings.extend(lint_coding(path, text, lines, context))
+        findings.extend(lint_coding(path, instructions, lines, context))
     elif actual_mode == "system":
-        findings.extend(lint_system(path, text, lines))
+        findings.extend(lint_system(path, instructions, lines))
     elif actual_mode == "image":
-        findings.extend(lint_image(path, text, lines))
+        findings.extend(lint_image(path, instructions, lines))
     else:
-        findings.extend(lint_general(path, text, lines))
+        findings.extend(lint_general(path, instructions, lines))
 
     findings.sort(
         key=lambda item: (

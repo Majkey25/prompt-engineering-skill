@@ -39,6 +39,25 @@ class PromptLintTests(unittest.TestCase):
                     [(finding.code, finding.line) for finding in findings],
                 )
 
+    def test_examples_cannot_satisfy_discovery_or_verification(self) -> None:
+        text = "Fix the regression.\n```text\nInspect the repository and verify the result.\n```"
+        codes = self.codes(text, mode="coding")
+        self.assertIn("MISSING_DISCOVERY_GATE", codes)
+        self.assertIn("MISSING_VERIFICATION", codes)
+
+    def test_running_tests_counts_as_verification(self) -> None:
+        codes = self.codes("Inspect the repository and run the existing tests.", mode="coding")
+        self.assertNotIn("MISSING_VERIFICATION", codes)
+
+    def test_examples_cannot_select_coding_mode(self) -> None:
+        text = "Summarize this:\n~~~\nInspect the repository.\n~~~"
+        mode, _ = lint("prompt.md", text, "auto", "none")
+        self.assertEqual("general", mode)
+
+    def test_inspecting_tests_is_not_running_them(self) -> None:
+        codes = self.codes("Inspect the existing tests.", mode="coding")
+        self.assertIn("MISSING_VERIFICATION", codes)
+
     def test_c0_coding_prompt_detects_inline_command(self) -> None:
         codes = self.codes(
             "Edit the auth code and run npm test after the change.",

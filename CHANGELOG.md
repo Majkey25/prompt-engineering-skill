@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-27
+
+- The linter now ignores fenced examples when it selects a mode and checks instructions.
+- Asking the agent to run existing tests now counts as verification. Inspecting tests alone does not.
+
 ## 2026-10-03
 
 - Replaced model-specific guidance with a portable prompt workflow and removed its profile and cross-links
