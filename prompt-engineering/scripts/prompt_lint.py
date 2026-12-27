@@ -434,14 +434,16 @@ def lint_coding(
         )
 
     # Keep later instructions, even on the same line as a prohibition.
+    verb = r"(?:run|execute|verify|(?:smoke-|re-)?test|check|reproduce|build|deploy|add|write|edit|modify|change|touch)"
     actions = re.sub(
         r"\b(?:not|never|cannot|(?:ca|do)n['’]t)\s+"
         r"(?:(?:(?!only\b)\w+ly|ever)\s+)?"
-        r"(?:(?:\w+,\s+)*\w+,?\s+(?:or|and)\s+)?"
-        r"(?:run|execute|verify|(?:smoke-|re-)?test|check|reproduce|add|write|edit|modify|change|touch|deploy)\b"
+        rf"(?:(?:{verb},\s+)*{verb},?\s+(?:or|and)\s+)?"
+        rf"{verb}\b"
         r"[^\n]*?(?=[!?,;:\n]|\.(?![\w./\\])|"
         r"\((?:(?:only|just)\s+)?(?:run|execute|verify|check|test|reproduce)\b|"
-        r"\s[-–—]\s|\b(?:but|instead|then|until)\b|$)",
+        r"\s[-–—]\s|\b(?:but|instead|then|until|before|unless|when)\b|"
+        r"\band\s+(?:run|execute|verify|check|test|reproduce)\b|$)",
         " ",
         text,
         flags=re.IGNORECASE,
