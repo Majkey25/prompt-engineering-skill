@@ -101,14 +101,16 @@ def iter_inputs(paths: Sequence[str]) -> Iterable[tuple[str, str | OSError | Uni
                 yield name, path.read_text(encoding="utf-8")
                 continue
             root = path.resolve(strict=True)
-            children = sorted(path.rglob("*"))
+            children = sorted(
+                child
+                for child in path.rglob("*")
+                if child.suffix.lower() in {".md", ".txt", ".prompt"}
+            )
         except (OSError, UnicodeError) as exc:
             yield name, exc
             continue
 
         for child in children:
-            if child.suffix.lower() not in {".md", ".txt", ".prompt"}:
-                continue
             try:
                 if not stat.S_ISREG(child.lstat().st_mode):
                     continue
