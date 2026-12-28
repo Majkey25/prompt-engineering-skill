@@ -194,6 +194,19 @@ class PromptLintTests(unittest.TestCase):
 
 
 class PromptLintBoundaryTests(unittest.TestCase):
+    def test_directory_scan_sorts_all_prompt_extensions_together(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "nested").mkdir()
+            prompts = [root / "a.Txt", root / "nested" / "b.PROMPT", root / "z.md"]
+            for prompt in reversed(prompts):
+                prompt.write_text(prompt.name, encoding="utf-8")
+            (root / "ignored.bin").write_bytes(b"\xff")
+            self.assertEqual(
+                [(str(prompt), prompt.name) for prompt in prompts],
+                list(iter_inputs([directory])),
+            )
+
     def link(self, path: Path, target: Path, *, directory: bool = False) -> None:
         try:
             path.symlink_to(target, target_is_directory=directory)
