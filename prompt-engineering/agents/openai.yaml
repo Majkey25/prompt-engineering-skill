@@ -1,8 +1,7 @@
 interface:
   display_name: Prompt Engineering
   short_description: Build lean, evidence-calibrated prompts and evals
-  default_prompt: Use $prompt-engineering to create the minimum effective prompt,
-    calibrate specificity to available evidence, and define how to verify it.
+  default_prompt: Use $prompt-engineering to review this prompt for ambiguity and suggest fixes without editing or publishing it.
   icon_small: assets/icon.svg
   icon_large: assets/icon.svg
 policy:
