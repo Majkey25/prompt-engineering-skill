@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from make_prompt_eval import build_manifest
 from make_prompt_eval import main as make_eval
-from prompt_lint import iter_inputs, lint, render_text
+from prompt_lint import FUNCTION_PATTERN, iter_inputs, lint, render_text
 from prompt_lint import main as lint_main
 
 
@@ -121,6 +121,33 @@ class PromptLintTests(unittest.TestCase):
             mode="coding",
         )
         self.assertIn("UNSUPPORTED_COMMAND", codes)
+
+    def test_function_matches_keep_original_spans(self) -> None:
+        text = "123foo()x()`y() a.b.c(1) bad..ok() a.1_2() črun(λ) `m.n()`"
+        self.assertEqual(
+            [
+                ("foo()", (3, 8)), ("x()`", (8, 12)), ("y()", (12, 15)),
+                ("b.c(1)", (18, 24)), ("ok()", (30, 34)), ("_2()", (38, 42)),
+                ("run(λ)", (44, 50)), ("`m.n()`", (51, 58)),
+            ],
+            [(match[0], match.span()) for match in FUNCTION_PATTERN.finditer(text)],
+        )
+        self.assertEqual(["c(1)"], [m[0] for m in FUNCTION_PATTERN.finditer(text, 19, 24)])
+        self.assertIsNone(FUNCTION_PATTERN.search(text, 19, 23))
+
+    def test_long_data_uri_does_not_hide_later_calls(self) -> None:
+        data = "data:image/png;base64," + "aB3d0db4" * 500
+        line = f"{data} (image) 12load() twice()."
+        text = f"Inspect the repository and verify the result.\n{data} (image)\n{line}"
+        for mode, code in (
+            ("coding", "UNSUPPORTED_FUNCTION_DETAIL"),
+            ("system", "TASK_DETAIL_IN_SYSTEM"),
+        ):
+            with self.subTest(mode=mode):
+                _, findings = lint("notes.md", text, mode, "none")
+                self.assertEqual(
+                    [(code, 3, line[:240])], [(f.code, f.line, f.excerpt) for f in findings]
+                )
 
     def test_test_word_alone_does_not_satisfy_discovery_gate(self) -> None:
         codes = self.codes(
