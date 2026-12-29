@@ -13,7 +13,7 @@ import json
 import re
 import stat
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
@@ -182,12 +182,33 @@ def visible_lines(text: str) -> list[tuple[int, str]]:
     return result
 
 
+class _FunctionPattern:
+    # Consume each identifier once even if it is not a call. Keep the dotted
+    # suffix optional with the arguments so a.b.c() can still match b.c().
+    _token = re.compile(
+        r"`?[A-Za-z_][A-Za-z0-9_]*"
+        r"(?:(?:\.[A-Za-z_][A-Za-z0-9_]*)?(?P<args>\([^\n()]{0,80}\))`?)?"
+    )
+
+    def finditer(
+        self, text: str, pos: int = 0, endpos: int = sys.maxsize
+    ) -> Iterator[re.Match[str]]:
+        if text.find("(", max(0, pos), endpos) == -1:
+            return
+        for token in self._token.finditer(text, pos, endpos):
+            if token["args"] is not None:
+                yield token
+
+    def search(self, text: str, pos: int = 0, endpos: int = sys.maxsize) -> re.Match[str] | None:
+        return next(self.finditer(text, pos, endpos), None)
+
+
 def add_line_matches(
     findings: list[Finding],
     *,
     path: str,
     lines: Sequence[tuple[int, str]],
-    pattern: re.Pattern[str],
+    pattern: re.Pattern[str] | _FunctionPattern,
     severity: str,
     code: str,
     message: str,
@@ -347,9 +368,7 @@ def lint_common(path: str, text: str, lines: Sequence[tuple[int, str]]) -> list[
 FILE_PATTERN = re.compile(
     r"(?:^|[\s`'\"])(?:(?:\.{0,2}/)?(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+|\b[A-Za-z0-9_-]+\.(?:py|js|jsx|ts|tsx|java|cs|go|rs|rb|php|vue|svelte|json|ya?ml|toml|sql|html|css|scss))\b"
 )
-FUNCTION_PATTERN = re.compile(
-    r"`?[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?\([^\n()]{0,80}\)`?"
-)
+FUNCTION_PATTERN = _FunctionPattern()
 FRAMEWORK_PATTERN = re.compile(
     r"\b(?:React|Next\.js|Vue|Nuxt|Svelte|Angular|Tailwind|shadcn|Framer Motion|Axios|Prisma|Django|FastAPI|Flask|Express|NestJS|Spring Boot|ASP\.NET|Entity Framework|Supabase|Firebase|Playwright|Cypress|Jest|Vitest|pytest|Ruff)\b",
     re.IGNORECASE,
