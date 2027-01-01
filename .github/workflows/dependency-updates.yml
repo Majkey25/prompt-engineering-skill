@@ -11,4 +11,4 @@ permissions:
 jobs:
   context:
     if: github.event.pull_request.user.login == 'dependabot[bot]'
-    uses: Majkey25/Project-Guard/.github/workflows/dependency-summary.yml@2a4753d4fc817369a382a6a635b7b456cc30ab7d
+    uses: Majkey25/Project-Guard/.github/workflows/dependency-summary.yml@51fddc26bdb15907d187e39af92c2221d0f1f0c2
